@@ -140,6 +140,33 @@ class Library:
 
         return None
 
+    def edit_member(self, member_id, name, email):
+        member = self.find_member(member_id)
+
+        if member is None:
+            return False
+
+        new_name = name.strip() or member.name
+        new_email = email.strip() or member.email
+
+        if not validate_email(new_email):
+            return False
+
+        member.name = new_name
+        member.email = new_email
+
+        return True
+
+    def delete_member(self, member_id):
+        member = self.find_member(member_id)
+
+        if member is None:
+            return False
+
+        self.members.remove(member)
+
+        return True
+
 def add_book_prompt(library):
     print('\n=================== ADD BOOK ===================')
     title = input('Enter title: ').strip()
@@ -178,7 +205,7 @@ def edit_book_prompt(library):
     book = library.find_book(book_id)
 
     if book is None:
-        print('[ERROR] Book not found.')
+        print('\n[ERROR] Book not found.')
         return
 
     print('-' * 42)
@@ -193,7 +220,7 @@ def edit_book_prompt(library):
     if library.edit_book(book_id, title, author, category):
         print(f'\n[SUCCESS] Updated {book.book_id}.')
 
-def confirm_delete_book_prompt():
+def confirm_delete():
     while True:
         answer = input('Confirm deletion (y/n): ').strip().lower()
 
@@ -210,14 +237,14 @@ def delete_book_prompt(library):
     book = library.find_book(book_id)
 
     if book is None:
-        print('[ERROR] Book not found.')
+        print('\n[ERROR] Book not found.')
         return
 
     print('-' * 42)
     book.display()
     print('-' * 42)
 
-    if not confirm_delete_book_prompt():
+    if not confirm_delete():
         print('\n[INFO] Deletion cancelled.')
         return
     if library.delete_book(book_id):
@@ -241,7 +268,8 @@ def show_members(members):
     print('\n=================== MEMBERS ===================')
 
     if not members:
-        print('\n[WARNING] No members registered yet.')
+        print('\n[WARNING] No members registered yet.\n')
+        print('-' * 53)
         return
 
     print(f'{'ID':<9}{'Name':<15}{'Email':<15}')
@@ -252,6 +280,50 @@ def show_members(members):
             
     print('-' * 53)
     print(f'Total members: {len(members)}')
+
+def edit_member_prompt(library):
+    print('\n=================== EDIT MEMBER ===================')
+    member_id = input('Enter Member ID: ')
+
+    member = library.find_member(member_id)
+
+    if member is None:
+        print('\n[ERROR] Member not found.')
+        return
+
+    print('-' * 42)
+    member.display()
+    print('-' * 42)
+
+    print('Press Enter to keep the current value.')
+    
+    name = input('New name: ')
+    email = input('New email: ')
+
+    if library.edit_member(member_id, name, email):
+        print(f'\n[SUCCESS] Updated {member.member_id}.')
+    else:
+        print('\n[ERROR] Invalid email. No changes made.')
+
+def delete_member_prompt(library):
+    print('\n=================== DELETE MEMBER ===================')
+    member_id = input('Enter Member ID: ')
+
+    member = library.find_member(member_id)
+
+    if member is None:
+        print('\n[ERROR] Member not found.')
+        return
+
+    print('-' * 42)
+    member.display()
+    print('-' * 42)
+
+    if not confirm_delete():
+        print('\n[INFO] Deletion cancelled.')
+        return
+    if library.delete_member(member_id):
+        print(f'\n[SUCCESS] Deleted {member.member_id}.')
     
 def show_menu():
     print('\n' + '=' * 42)
@@ -303,6 +375,12 @@ def main():
 
         elif choice == '11':
             delete_book_prompt(library)
+
+        elif choice == '12':
+            edit_member_prompt(library)
+
+        elif choice == '13':
+            delete_member_prompt(library)
                 
         elif choice == '0':
             print('Exiting the program...')
