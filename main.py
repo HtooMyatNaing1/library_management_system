@@ -6,15 +6,50 @@ class Book:
         self.category = category
         
     def display(self):
+        print()
         print(f'Book ID: {self.book_id}')
         print(f'Title: {self.title}')
         print(f'Author: {self.author}')
         print(f'Category: {self.category}')
 
+class Member:
+    def __init__(self, member_id, name, email):
+        self.member_id = member_id
+        self.name = name
+        self.email = email
+
+    def display(self):
+        print()
+        print(f'Member ID: {self.member_id}')
+        print(f'Name: {self.name}')
+        print(f'Email: {self.email}')
+
+def validate_email(email):
+    if email.count('@') != 1:
+        return False
+
+    for character in email:
+        if character.isspace():
+            return False
+
+    local, domain = email.split('@')
+
+    if not local or '.' not in domain:
+        return False
+
+    for part in domain.split('.'):
+        if not part:
+            return False
+
+    return True
+
 class Library:
     def __init__(self):
         self.books = []
         self.next_book_id = 1
+
+        self.members = []
+        self.next_member_id = 1
     
     def add_book(self, title, author, category):
         book_id = f'B{self.next_book_id:04d}'
@@ -50,6 +85,173 @@ class Library:
                 results.append(book)
                 
         return results
+
+    def find_book(self, book_id):
+        book_id = book_id.strip().upper()
+
+        for book in self.books:
+            if book.book_id == book_id:
+                return book
+
+        return None
+
+    def edit_book(self, book_id, title, author, category):
+        book = self.find_book(book_id)
+
+        if book is None:
+            return False
+
+        book.title = title.strip() or book.title
+        book.author = author.strip() or book.author
+        book.category = category.strip() or book.category
+
+        return True
+
+    def delete_book(self, book_id):
+        book = self.find_book(book_id)
+
+        if book is None:
+            return False
+
+        self.books.remove(book)
+        return True
+
+    def register_member(self, name, email):
+        name = name.strip()
+        email = email.strip()
+
+        if not name or not validate_email(email):
+            return None
+
+        member_id = f'M{self.next_member_id:04d}'
+
+        member = Member(member_id, name, email)
+
+        self.members.append(member)
+        self.next_member_id += 1
+        return member
+
+    def find_member(self, member_id):
+        member_id = member_id.strip().upper()
+
+        for member in self.members:
+            if member.member_id == member_id:
+                return member
+
+        return None
+
+def add_book_prompt(library):
+    print('\n=================== ADD BOOK ===================')
+    title = input('Enter title: ').strip()
+    author = input('Enter author: ').strip()
+    category = input('Enter category: ').strip()
+            
+    if not title or not author or not category:
+        print('[ERROR] All input fields are required.')
+        return
+                
+    book = library.add_book(title, author, category)
+    print('\n[SUCCESS] Book added.')
+    print(f'Book ID: {book.book_id}')
+
+def search_books_prompt(library):
+    print('\n=================== SEARCH BOOK ===================')
+    keyword = input('Enter search keyword: ').strip()
+                
+    if not keyword:
+        print('\n[ERROR] Enter a search keyword.')
+        return
+                
+    results = library.search_books(keyword)
+                
+    if len(results) == 0:
+        print('\n[WARNING] No matching books found.')
+    else:
+        for book in results:
+            book.display()
+            print('-' * 42)
+
+def edit_book_prompt(library):
+    print('\n=================== EDIT BOOK ===================')
+    book_id = input('Enter the Book ID: ')
+
+    book = library.find_book(book_id)
+
+    if book is None:
+        print('[ERROR] Book not found.')
+        return
+
+    print('-' * 42)
+    book.display()
+    print('-' * 42)
+    print('Press Enter to keep the current value.')
+
+    title = input('New title: ')
+    author = input('New author: ')
+    category = input('New category: ')
+
+    if library.edit_book(book_id, title, author, category):
+        print(f'\n[SUCCESS] Updated {book.book_id}.')
+
+def confirm_delete_book_prompt():
+    while True:
+        answer = input('Confirm deletion (y/n): ').strip().lower()
+
+        if answer == 'y':
+            return True
+        elif answer == 'n':
+            return False
+        print('Please enter y or n.')
+
+def delete_book_prompt(library):
+    print('\n=================== DELETE BOOK ===================')
+    book_id = input('Enter the Book ID: ')
+
+    book = library.find_book(book_id)
+
+    if book is None:
+        print('[ERROR] Book not found.')
+        return
+
+    print('-' * 42)
+    book.display()
+    print('-' * 42)
+
+    if not confirm_delete_book_prompt():
+        print('\n[INFO] Deletion cancelled.')
+        return
+    if library.delete_book(book_id):
+        print(f'\n[SUCCESS] Deleted {book.book_id}.')
+
+def register_member_prompt(library):
+    print('\n=================== REGISTER MEMBER ===================')
+    name = input('Enter name: ')
+    email = input('Enter email: ')
+
+    member = library.register_member(name, email)
+
+    if member is None:
+        print('\n[ERROR] Enter a name and a valid email.')
+        return
+
+    print('\n[SUCCESS] Member registered.')
+    print(f'Member ID: {member.member_id}')
+
+def show_members(members):
+    print('\n=================== MEMBERS ===================')
+
+    if not members:
+        print('\n[WARNING] No members registered yet.')
+        return
+
+    print(f'{'ID':<9}{'Name':<15}{'Email':<15}')
+    print('-' * 53)
+
+    for member in members:
+        print(f'{member.member_id:<9}{member.name:<15}{member.email:<15}')
+            
+    print('-' * 53)
+    print(f'Total members: {len(members)}')
     
 def show_menu():
     print('\n' + '=' * 42)
@@ -82,38 +284,25 @@ def main():
         choice = input('Enter your choice: ').strip()
     
         if choice == '1':
-            print('\n=================== ADD BOOK ===================')
-            title = input('Enter title: ').strip()
-            author = input('Enter author: ').strip()
-            category = input('Enter category: ').strip()
-        
-            if not title or not author or not category:
-                print('[ERROR] All input fields are required.')
-                continue
-            
-            book = library.add_book(title, author, category)
-            print('\n[SUCCESS] Book added.')
-            print(f'Book ID: {book.book_id}')
+            add_book_prompt(library)
             
         elif choice == '2':
             library.view_books()
             
         elif choice == '3':
-            print('\n=================== SEARCH BOOK ===================')
-            keyword = input('Enter search keyword: ').strip()
-            
-            if not keyword:
-                print('[ERROR] Enter a search keyword.')
-                continue
-            
-            results = library.search_books(keyword)
-            
-            if len(results) == 0:
-                print('[WARNING] No matching books found.')
-            else:
-                for book in results:
-                    book.display()
-                    print('-' * 42)
+            search_books_prompt(library)
+
+        elif choice == '4':
+            register_member_prompt(library)
+
+        elif choice == '5':
+            show_members(library.members)
+
+        elif choice == '10':
+            edit_book_prompt(library)
+
+        elif choice == '11':
+            delete_book_prompt(library)
                 
         elif choice == '0':
             print('Exiting the program...')
@@ -123,4 +312,6 @@ def main():
             print('[ERROR] Invalid choice.')
                       
 main()
+
+
         
