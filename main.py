@@ -1,3 +1,5 @@
+import json
+
 class Book: 
     def __init__(self, book_id, title, author, category):
         self.book_id = book_id
@@ -12,6 +14,23 @@ class Book:
         print(f'Author: {self.author}')
         print(f'Category: {self.category}')
 
+    def to_dict(self):
+        return {
+            "book_id": self.book_id,
+            "title": self.title,
+            "author": self.author,
+            "category": self.category
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(
+            data['book_id'],
+            data['title'],
+            data['author'],
+            data['category']
+        )
+
 class Member:
     def __init__(self, member_id, name, email):
         self.member_id = member_id
@@ -23,6 +42,21 @@ class Member:
         print(f'Member ID: {self.member_id}')
         print(f'Name: {self.name}')
         print(f'Email: {self.email}')
+
+    def to_dict(self):
+        return {
+            "member_id": self.member_id,
+            "name": self.name,
+            "email": self.email
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(
+            data['member_id'],
+            data['name'],
+            data['email']
+        )
 
 def validate_email(email):
     if email.count('@') != 1:
@@ -50,6 +84,41 @@ class Library:
 
         self.members = []
         self.next_member_id = 1
+
+    def to_dict(self):
+        books = []
+
+        for book in self.books:
+            books.append(book.to_dict())
+
+        members = []
+
+        for member in self.members:
+            members.append(member.to_dict())
+
+        return {
+            'books': books,
+            'next_book_id': self.next_book_id,
+            'members': members,
+            'next_member_id': self.next_member_id
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        library = cls()
+
+        library.next_book_id = data['next_book_id']
+        library.next_member_id = data['next_member_id']
+
+        for row in data['books']:
+            book = Book.from_dict(row)
+            library.books.append(book)
+
+        for row in data['members']:
+            member = Member.from_dict(row)
+            library.members.append(member)
+
+        return library
     
     def add_book(self, title, author, category):
         book_id = f'B{self.next_book_id:04d}'
@@ -389,7 +458,46 @@ def main():
         else:
             print('[ERROR] Invalid choice.')
                       
-main()
+# main()
+
+library = Library()
+
+library.add_book(
+    "Clean Code",
+    "Robert C. Martin",
+    "Programming"
+)
+
+library.add_book(
+    "Computer Networks",
+    "Andrew Tanenbaum",
+    "Networking"
+)
+
+library.delete_book("B0002")
+
+library.register_member(
+    "Alex",
+    "alex@example.com"
+)
+
+text = json.dumps(library.to_dict())
+
+restored = Library.from_dict(json.loads(text))
+
+print(restored.find_book("B0001").title)
+
+print(restored.find_member("M0001").email)
+
+print(restored.next_book_id)
+
+new_book = restored.add_book(
+    "Python Crash Course",
+    "Eric Matthes",
+    "Programming"
+)
+
+print(new_book.book_id)
 
 
         
