@@ -1,5 +1,128 @@
 import json
 
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+DATA_FILE = Path(__file__).resolve().parent / 'data' / 'library.json'
+
+class Storage:
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def ensure_data_directory(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def load(self):
+        with self.path.open('r', encoding='utf-8') as file:
+            data = json.load(file)
+
+        return Library.from_dict(data)
+
+    def save(self, library):
+        self.ensure_data_directory()
+
+        data = library.to_dict()
+
+        temporary = None
+
+        try:
+            with NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.path.parent, delete=False) as file:
+                temporary = Path(file.name)
+                json.dump(data, file, indent=2, ensure_ascii=False)
+                file.write('\n')
+            temporary.replace(self.path)
+            temporary = None
+
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+def try_save(storage, library):
+
+    try:
+        storage.save(library)
+
+    except (OSError, ValueError, TypeError) as error:
+        print(f'[ERROR] Save failed: {error}')
+        print(
+            '[WARNING] Changes are still in memory. '
+            'Fix the problem and try 0 again.'
+        )
+        return False
+
+    print('[SAVED] Library data saved.')
+    return True
+
+def check_counter(value):
+
+    if type(value) is not int or value < 1:
+        raise ValueError(
+            'Each next ID must be a positive integer.'
+        )
+
+def require_keys(data, keys):
+    if not isinstance(data, dict) or set(data) != set(keys):
+        raise ValueError(
+            'Expected exactly these fields: ' + ', '.join(keys)
+        )
+
+def check_text_record(data, keys):
+    require_keys(data, keys)
+
+    for key in keys:
+        value = data[key]
+
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(
+                f'Invalid text in {key}.'
+            )
+
+def validate_email(email):
+    if email.count('@') != 1:
+        return False
+
+    for character in email:
+        if character.isspace():
+            return False
+
+    local, domain = email.split('@')
+
+    if not local or '.' not in domain:
+        return False
+
+    for part in domain.split('.'):
+        if not part:
+            return False
+
+    return True
+
+def check_id(record_id, prefix, next_id, seen):
+    digits = record_id[1:]
+
+    if not digits.isascii() or not digits.isdecimal():
+        raise ValueError(
+            f'Invalid ID: {record_id}'
+        )
+
+    number = int(digits)
+
+    if number < 1 or record_id != f'{prefix}{number:04d}':
+        raise ValueError(
+            f'Unexpected ID format: {record_id}'
+        )
+
+    if number >= next_id:
+        raise ValueError(
+            f'Next {prefix} ID must be higher than {record_id}'
+        )
+
+    if record_id in seen:
+        raise ValueError(
+            f'Repeated ID: {record_id}'
+        )
+
+    seen.add(record_id)
+
 class Book: 
     def __init__(self, book_id, title, author, category):
         self.book_id = book_id
@@ -24,6 +147,8 @@ class Book:
 
     @classmethod
     def from_dict(cls, data):
+        check_text_record(data, ['book_id', 'title', 'author', 'category'])
+
         return cls(
             data['book_id'],
             data['title'],
@@ -52,30 +177,18 @@ class Member:
 
     @classmethod
     def from_dict(cls, data):
+        check_text_record(data, ['member_id', 'name', 'email'])
+
+        if not validate_email(data['email']):
+            raise ValueError(
+                'Invalid saved member email.'
+            )
+
         return cls(
             data['member_id'],
             data['name'],
             data['email']
         )
-
-def validate_email(email):
-    if email.count('@') != 1:
-        return False
-
-    for character in email:
-        if character.isspace():
-            return False
-
-    local, domain = email.split('@')
-
-    if not local or '.' not in domain:
-        return False
-
-    for part in domain.split('.'):
-        if not part:
-            return False
-
-    return True
 
 class Library:
     def __init__(self):
@@ -105,17 +218,36 @@ class Library:
 
     @classmethod
     def from_dict(cls, data):
+
+        require_keys(data, ['books', 'members', 'next_book_id', 'next_member_id'])
+
+        if not isinstance(data['books'], list) or not isinstance(data['members'], list):
+            raise ValueError(
+                'Books and members must be lists.'
+            )
+
+        check_counter(data['next_book_id'])
+        check_counter(data['next_member_id'])
+
         library = cls()
 
         library.next_book_id = data['next_book_id']
         library.next_member_id = data['next_member_id']
 
+        seen = set()
+
         for row in data['books']:
             book = Book.from_dict(row)
+        
+            check_id(book.book_id, 'B', library.next_book_id, seen)
+
             library.books.append(book)
 
         for row in data['members']:
             member = Member.from_dict(row)
+
+            check_id(member.member_id, 'M', library.next_member_id, seen)
+
             library.members.append(member)
 
         return library
@@ -417,12 +549,57 @@ def show_menu():
     print('-' * 42)
         
 def main():
-    library = Library()
+    storage = Storage(DATA_FILE)
+
+    try:
+        library = storage.load()
+
+    except FileNotFoundError:
+        library = Library()
+        print('[INFO] No data file found.')
+        print('Starting an empty library.')
+
+    except json.JSONDecodeError as error:
+        print(
+            f'[ERROR] Invalid JSON at line '
+            f'{error.lineno}, column {error.colno}.'
+        )
+
+        print('The original file was left unchanged.')
+        return
+
+    except (OSError, ValueError, RecursionError) as error:
+        print(f'[ERROR] Cannot load data: {error}')
+        return
+
+    else:
+        print(
+            f'[LOADED] Books: {len(library.books)}'
+            f'| Members: {len(library.members)}'
+        )
+
+    unsaved = False
     
     while True:
         show_menu()
+
+        if unsaved:
+            print(
+                '[WARNING] Unsaved changes. '
+                'Select 0 to retry saving and exit.'
+            )
     
         choice = input('Enter your choice: ').strip()
+
+        if choice == '0':
+            if try_save(storage, library):
+                print('Exiting the program...')
+                break
+
+            unsaved = True
+            continue
+
+        before = library.to_dict()
     
         if choice == '1':
             add_book_prompt(library)
@@ -450,54 +627,12 @@ def main():
 
         elif choice == '13':
             delete_member_prompt(library)
-                
-        elif choice == '0':
-            print('Exiting the program...')
-            break
         
         else:
             print('[ERROR] Invalid choice.')
+            continue
+
+        if library.to_dict() != before:
+            unsaved = not try_save(storage, library)
                       
-# main()
-
-library = Library()
-
-library.add_book(
-    "Clean Code",
-    "Robert C. Martin",
-    "Programming"
-)
-
-library.add_book(
-    "Computer Networks",
-    "Andrew Tanenbaum",
-    "Networking"
-)
-
-library.delete_book("B0002")
-
-library.register_member(
-    "Alex",
-    "alex@example.com"
-)
-
-text = json.dumps(library.to_dict())
-
-restored = Library.from_dict(json.loads(text))
-
-print(restored.find_book("B0001").title)
-
-print(restored.find_member("M0001").email)
-
-print(restored.next_book_id)
-
-new_book = restored.add_book(
-    "Python Crash Course",
-    "Eric Matthes",
-    "Programming"
-)
-
-print(new_book.book_id)
-
-
-        
+main()
